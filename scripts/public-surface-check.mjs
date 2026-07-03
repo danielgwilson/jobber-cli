@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,13 +21,31 @@ const trackedArtifactChecks = [
 const packArtifactChecks = [
   ...trackedArtifactChecks,
   { pattern: /^(test|tests)\//, reason: "tests included in npm package" },
+  { pattern: /^SKILL\.md$/, reason: "duplicate root skill included in npm package" },
+  { pattern: /^agents\//, reason: "root agent metadata included in npm package" },
+  { pattern: /^(src|scripts)\//, reason: "source or release script included in npm package" },
+];
+
+const requiredPackagedPaths = [
+  "LICENSE",
+  "README.md",
+  "CONTRIBUTING.md",
+  "SECURITY.md",
+  "dist/cli.js",
+  "docs/CONTRACT_V1.md",
+  "docs/OPERATION_INDEX.md",
+  "skills/jobber/SKILL.md",
+  "skills/jobber/agents/openai.yaml",
+  "skills/jobber/assets/icon-small.svg",
+  "skills/jobber/assets/icon-large.svg",
+  "package.json",
 ];
 
 const absolutePathPattern =
   /(?:\/Users\/[^\s"'`<>()]+|\/home\/[^\s"'`<>()]+|[A-Za-z]:\\\\Users\\\\[^\s"'`<>()]+)/;
 
 const secretPattern =
-  /(AQ\.[A-Za-z0-9._-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z\-_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk_(?:live|test|proj)_[A-Za-z0-9]{16,}|xox[baporsc]-[A-Za-z0-9-]{10,}|ya29\.[A-Za-z0-9\-_]+|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
+  /(JOBBER_COOKIE_HEADER=(?!\.\.\.|\$\{)[^\s]{16,}|AQ\.[A-Za-z0-9._-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z\-_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk_(?:live|test|proj)_[A-Za-z0-9]{16,}|xox[baporsc]-[A-Za-z0-9-]{10,}|ya29\.[A-Za-z0-9\-_]+|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
 
 const binaryExtensions = new Set([
   ".7z",
@@ -88,7 +106,7 @@ function listTrackedFiles() {
 }
 
 function readTextFile(absolutePath, relativePath) {
-  if (relativePath === selfPath) {
+  if (relativePath === selfPath || relativePath === "scripts/secret-sweep.sh") {
     return null;
   }
 
@@ -145,6 +163,9 @@ function scanTrackedFiles() {
   for (const relativePath of listTrackedFiles()) {
     checkPath("tracked", relativePath, trackedArtifactChecks);
     const absolutePath = join(repoRoot, relativePath);
+    if (!existsSync(absolutePath)) {
+      continue;
+    }
     const text = readTextFile(absolutePath, relativePath);
     checkText("tracked", relativePath, text);
   }
@@ -173,11 +194,27 @@ function scanPackedFiles() {
     });
 
     const packageRoot = join(tempRoot, "package");
+    const packedPaths = new Set();
     for (const absolutePath of walkFiles(packageRoot)) {
       const relativePath = relative(packageRoot, absolutePath).replace(/\\/g, "/");
+      packedPaths.add(relativePath);
       checkPath("pack", relativePath, packArtifactChecks);
       const text = readTextFile(absolutePath, relativePath);
       checkText("pack", relativePath, text);
+    }
+
+    for (const requiredPath of requiredPackagedPaths) {
+      if (!packedPaths.has(requiredPath)) {
+        addFinding("pack", requiredPath, "required packaged file missing");
+      }
+    }
+
+    if (packedPaths.has("SKILL.md")) {
+      addFinding("pack", "SKILL.md", "root skill must not be packaged");
+    }
+
+    if (packedPaths.has("agents/openai.yaml")) {
+      addFinding("pack", "agents/openai.yaml", "root OpenAI metadata must not be packaged");
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

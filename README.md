@@ -73,7 +73,15 @@ Supported env vars:
 
 ## Skill Install
 
-This repo includes both a root `SKILL.md` and a nested `skills/jobber/SKILL.md` so external installers and repo-based skill flows have an obvious entry point.
+Install the canonical nested skill:
+
+```bash
+npx -y skills add -g danielgwilson/jobber-cli --skill jobber
+```
+
+The skill lives at `skills/jobber/SKILL.md`. The npm package includes that
+nested skill and its Codex metadata; it does not publish a duplicate root
+`SKILL.md`.
 
 ## Main Commands
 

@@ -1,0 +1,10 @@
+interface:
+  display_name: "Jobber"
+  short_description: "Inspect Jobber account context and GraphQL operations through the local jobber CLI."
+  icon_small: "./assets/icon-small.svg"
+  icon_large: "./assets/icon-large.svg"
+  brand_color: "#8A6724"
+  default_prompt: "Use $jobber to inspect Jobber through the local jobber CLI. Start with jobber doctor --json and jobber whoami --json, prefer read-only commands, and keep cookies out of logs."
+
+policy:
+  allow_implicit_invocation: true
